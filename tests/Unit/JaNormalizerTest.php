@@ -650,4 +650,78 @@ class JaNormalizerTest extends TestCase
         $this->assertSame(2, JaNormalizer::countWords('hello   world'));
         $this->assertSame(3, JaNormalizer::countWords('a  b  c'));
     }
+    // =========================================================================
+    // compat オプション（互換等価文字を展開しない）
+    // =========================================================================
+
+    #[Test]
+    public function compat_既定では互換等価文字を展開する(): void
+    {
+        // ★既定の挙動は変えない（既存の全プロジェクトがこれに乗っている）。
+        //   ここが落ちたら後方互換が壊れている。
+        $this->assertSame('1', JaNormalizer::normalize('①'));
+        $this->assertSame('°C', JaNormalizer::normalize('℃'));
+        $this->assertSame('(株)', JaNormalizer::normalize('㈱'));
+        $this->assertSame('cm', JaNormalizer::normalize('㎝'));
+        $this->assertSame('~', JaNormalizer::normalize('～'));
+        $this->assertSame('I', JaNormalizer::normalize('Ⅰ'));
+        $this->assertSame('fi', JaNormalizer::normalize('ﬁ'));
+    }
+
+    #[Test]
+    public function compat_false_では互換等価文字を残す(): void
+    {
+        $this->assertSame('①', JaNormalizer::normalize('①', compat: false));
+        $this->assertSame('℃', JaNormalizer::normalize('℃', compat: false));
+        $this->assertSame('㈱', JaNormalizer::normalize('㈱', compat: false));
+        $this->assertSame('㎝', JaNormalizer::normalize('㎝', compat: false));
+        $this->assertSame('～', JaNormalizer::normalize('～', compat: false));
+        $this->assertSame('Ⅰ', JaNormalizer::normalize('Ⅰ', compat: false));
+        $this->assertSame('ﬁ', JaNormalizer::normalize('ﬁ', compat: false));
+    }
+
+    #[Test]
+    public function compat_false_でも全角ASCIIは半角にする(): void
+    {
+        // ここが compat: false の肝。「互換文字は残すが全角英数記号は半角にする」。
+        $this->assertSame('A1!-#(株)', JaNormalizer::normalize('Ａ１！－＃（株）', compat: false));
+    }
+
+    #[Test]
+    public function compat_false_でも半角カナは全角にする(): void
+    {
+        // Step 2（mb_convert_kana の KV）は compat とは無関係に常時かかる。
+        $this->assertSame('ガイド', JaNormalizer::normalize('ｶﾞｲﾄﾞ', compat: false));
+        $this->assertSame('パソコン', JaNormalizer::normalize('ﾊﾟｿｺﾝ', compat: false));
+    }
+
+    #[Test]
+    public function compat_false_でもトラブル文字は削除する(): void
+    {
+        // 不可視文字の除去（Step 1）も常時。compat で緩めてはいけない。
+        $this->assertSame('テスト入力', JaNormalizer::normalize("\u{FEFF}テスト\u{200B}入力", compat: false));
+    }
+
+    #[Test]
+    public function sanitize_にも_compat_が効く(): void
+    {
+        // 空白の正規化・トリム（Step 5〜6）は効いたまま、互換文字だけ残る。
+        $this->assertSame('① メールの確認', JaNormalizer::sanitize('　①　メールの確認　', compat: false));
+        $this->assertSame('1 メールの確認', JaNormalizer::sanitize('　①　メールの確認　'));
+    }
+
+    #[Test]
+    public function sanitize_は_punctuation_と_compat_を併用できる(): void
+    {
+        $this->assertSame('①..."テスト"', JaNormalizer::sanitize('①…“テスト”', punctuation: true, compat: false));
+    }
+
+    #[Test]
+    public function compat_false_は冪等(): void
+    {
+        // 2 回通しても結果が変わらない（二重正規化の事故を防ぐ前提）。
+        $once = JaNormalizer::sanitize('　①　温度 ～50℃　（Ａ１）', compat: false);
+        $this->assertSame($once, JaNormalizer::sanitize($once, compat: false));
+        $this->assertSame('① 温度 ～50℃ (A1)', $once);
+    }
 }

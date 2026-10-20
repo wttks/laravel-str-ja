@@ -89,21 +89,23 @@ class JaNormalizer
      *   1. トラブル文字（制御文字・不可視文字・BOM等）を削除
      *   2. 半角カナ → 全角カナ・濁音半濁音を1文字に結合（ｶﾞ → ガ、ﾊﾟ → パ）
      *   3. 一般句読点を ASCII 相当に変換（punctuation: true の場合）
-     *   4. NFKC正規化で全角ASCII → 半角（Ａ → A、１ → 1 等）
+     *   4. 全角ASCII → 半角（Ａ → A、１ → 1 等）。compat: true なら NFKC で
+     *      互換等価文字（① ℃ ㈱ ㎝ ～）も展開する
      *   5. 連続した空白（全角・半角・特殊スペース等）を半角スペース1つに置換
      *   6. 前後の空白をトリム
      *
      * @param string $str        対象文字列
      * @param bool $punctuation  true にすると一般句読点を ASCII 相当に変換する
+     * @param bool $compat       false にすると互換等価文字（① ℃ ㈱ ㎝ ～ 等）を展開しない
      */
-    public static function sanitize(string $str, bool $punctuation = false): string
+    public static function sanitize(string $str, bool $punctuation = false, bool $compat = true): string
     {
         if ($str === '') {
             return '';
         }
 
-        // Step 1〜4: normalizeJa の処理（制御文字削除・半角カナ→全角・NFKC等）
-        $str = static::normalize($str, $punctuation);
+        // Step 1〜4: normalizeJa の処理（制御文字削除・半角カナ→全角・全角ASCII→半角 等）
+        $str = static::normalize($str, $punctuation, $compat);
 
         // Step 5: 連続した空白（全角・半角・特殊スペース等）を半角スペース1つに置換
         $str = (string) preg_replace('/[\p{Z}\s]+/u', ' ', $str);
@@ -180,8 +182,9 @@ class JaNormalizer
      *
      * @param string $str     対象文字列
      * @param bool $punctuation true にすると一般句読点を ASCII 相当に変換する
+     * @param bool $compat      false にすると互換等価文字（① ℃ ㈱ ㎝ ～ 等）を展開しない
      */
-    public static function normalize(string $str, bool $punctuation = false): string
+    public static function normalize(string $str, bool $punctuation = false, bool $compat = true): string
     {
         if ($str === '') {
             return '';
@@ -204,10 +207,18 @@ class JaNormalizer
             $str = strtr($str, static::getPunctuationTable());
         }
 
-        // Step 4: NFKC正規化で全角ASCII → 半角（常時）
-        // Ａ → A、１ → 1、！ → !、㈱ → (株) 等
-        // ※全角カタカナ（ア等）は NFKC の対象外なので変換されない
-        $str = Normalizer::normalize($str, Normalizer::NFKC);
+        // Step 4: 全角ASCII → 半角
+        // ※全角カタカナ（ア等）はどちらの経路でも変換されない
+        if ($compat) {
+            // 既定。NFKC は全角ASCII を半角にするついでに互換等価文字も展開する。
+            // Ａ → A、１ → 1、！ → !、㈱ → (株)、① → 1、℃ → °C、㎝ → cm、～ → ~
+            $str = Normalizer::normalize($str, Normalizer::NFKC);
+        } else {
+            // compat: false。全角ASCII → 半角だけを行い、互換等価文字はそのまま残す。
+            // Ａ → A、１ → 1、！ → ! はするが、① ℃ ㈱ ㎝ ～ は保つ。
+            // 人が読む文章（商品名・作業の指示文など）を保存するときに使う。
+            $str = mb_convert_kana($str, 'a', 'UTF-8');
+        }
 
         return $str;
     }

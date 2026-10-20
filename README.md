@@ -50,8 +50,8 @@ php artisan vendor:publish --tag=str-ja-lang
 
 | マクロ | 説明 |
 |---|---|
-| `Str::normalizeJa($str, punctuation: false)` | 日本語文字列の正規化（半角カナ→全角、全角ASCII→半角 等） |
-| `Str::sanitizeJa($str, punctuation: false)` | `normalizeJa` の全処理 + 連続空白を半角スペース1つに正規化 + 前後トリム |
+| `Str::normalizeJa($str, punctuation: false, compat: true)` | 日本語文字列の正規化（半角カナ→全角、全角ASCII→半角、互換等価文字の展開 等） |
+| `Str::sanitizeJa($str, punctuation: false, compat: true)` | `normalizeJa` の全処理 + 連続空白を半角スペース1つに正規化 + 前後トリム |
 | `Str::squishJa($str)` | トラブル文字削除 + 連続空白を半角スペース1つに正規化 + 前後トリム |
 
 ### かな変換
@@ -167,6 +167,11 @@ Str::normalizeJa('"テスト"…続く', punctuation: true);
 | 不可視制御文字・BOM 削除 | U+200B, U+FEFF 等 |
 | 半角カナ → 全角カナ | `ｶﾞ` → `ガ` |
 | 全角ASCII → 半角 | `Ａ` → `A`、`１` → `1`、`！` → `!` |
+| **互換等価文字の展開**（`compat: true` ＝ 既定） | `①` → `1`、`℃` → `°C`、`㈱` → `(株)`、`㎝` → `cm`、`～` → `~`、`Ⅰ` → `I`、`ﬁ` → `fi` |
+
+> ⚠ **既定（`compat: true`）では「全角ASCII → 半角」を NFKC で行うため、互換等価文字も一緒に展開されます。**
+> `①` `℃` `㈱` `㎝` `～` `Ⅰ` のような文字は別の文字に置き換わります。
+> 原文の見た目を保ちたいときは `compat: false` を指定してください（次項）。
 
 `punctuation: true` の場合に追加:
 
@@ -175,6 +180,35 @@ Str::normalizeJa('"テスト"…続く', punctuation: true);
 | 引用符 | `"` `"` → `"`、`'` `'` → `'` |
 | ダッシュ類 | `–` `—` `―` → `-` |
 | 省略記号 | `…` → `...`、`‥` → `..` |
+
+#### 互換等価文字を残す（compat: false）
+
+`compat: false` にすると、**全角ASCII → 半角はそのまま行い、互換等価文字だけを残します**。
+人が読む文章（商品名・作業の指示文・手順書の項目名など）をそのまま保存したいときに使います。
+
+```php
+// 既定（compat: true）: NFKC なので丸数字・単位記号も展開される
+Str::sanitizeJa('① 温度 ～50℃（Ａ１）');
+// → '1 温度 ~50°C(A1)'
+
+// compat: false: 見た目を変えずに全角英数だけ半角化する
+Str::sanitizeJa('① 温度 ～50℃（Ａ１）', compat: false);
+// → '① 温度 ～50℃(A1)'
+```
+
+`compat: false` でも次の処理は**そのままかかります**（安全側の処理は緩めません）:
+
+| 処理 | compat: false でも効く |
+|---|:---:|
+| 不可視制御文字・BOM・ゼロ幅スペースの削除 | ✔ |
+| 半角カナ → 全角カナ（`ｶﾞ` → `ガ`） | ✔ |
+| 全角ASCII → 半角（`Ａ１！` → `A1!`） | ✔ |
+| 句読点変換（`punctuation: true` と併用可） | ✔ |
+| 連続空白の正規化・前後トリム（`sanitizeJa`） | ✔ |
+| 互換等価文字の展開（`①` → `1` 等） | ✘ **しない** |
+
+> **使い分けの目安**: 照合・突き合わせに使う値（製造番号・検索キーワード・名寄せのキー）は
+> 表記ゆれを潰したいので既定（`compat: true`）。画面にそのまま出す文章は `compat: false`。
 
 ### 日本語入力の総合サニタイズ（sanitizeJa）
 

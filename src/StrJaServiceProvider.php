@@ -62,8 +62,9 @@ class StrJaServiceProvider extends ServiceProvider
         // - 半角カナ → 全角カナ（濁音・半濁音を1文字に結合）
         // - 全角ASCII（英数字・記号）→ 半角
         // - punctuation: true で一般句読点を ASCII 相当に変換
-        Str::macro('normalizeJa', function (string $str, bool $punctuation = false): string {
-            return JaNormalizer::normalize($str, $punctuation);
+        // - compat: false で互換等価文字（① ℃ ㈱ ㎝ ～）を展開しない（全角ASCII→半角はする）
+        Str::macro('normalizeJa', function (string $str, bool $punctuation = false, bool $compat = true): string {
+            return JaNormalizer::normalize($str, $punctuation, $compat);
         });
 
         // カタカナ（全角・半角）→ ひらがな変換
@@ -120,8 +121,9 @@ class StrJaServiceProvider extends ServiceProvider
         // 日本語入力値の総合サニタイズ。
         // 半角カナ→全角・全角ASCII→半角（NFKC）・連続空白の正規化・前後トリムを一括実行。
         // punctuation: true で一般句読点も ASCII 相当に変換する。
-        Str::macro('sanitizeJa', function (string $str, bool $punctuation = false): string {
-            return JaNormalizer::sanitize($str, $punctuation);
+        // compat: false で互換等価文字（① ℃ ㈱ ㎝ ～）を展開しない（人が読む文章の保存用）。
+        Str::macro('sanitizeJa', function (string $str, bool $punctuation = false, bool $compat = true): string {
+            return JaNormalizer::sanitize($str, $punctuation, $compat);
         });
 
         // 全角・半角・特殊スペースで文字列を単語に分割する
