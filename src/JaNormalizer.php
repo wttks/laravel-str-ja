@@ -128,6 +128,10 @@ class JaNormalizer
             return '';
         }
 
+        // 不正な UTF-8 を先に ? に置き換える。置き換えないと /u の preg_replace が失敗し、
+        // トラブル文字が残る・結果が空文字になる（2026-12-22 修正）
+        $str = mb_scrub($str, 'UTF-8');
+
         // Step 1: トラブル文字を削除
         $str = static::removeTroubleChars($str);
 
@@ -189,6 +193,10 @@ class JaNormalizer
         if ($str === '') {
             return '';
         }
+
+        // 不正な UTF-8 を先に ? に置き換える。置き換えないと /u の preg_replace が失敗し、
+        // 制御文字・BOM が消えずに残る（2026-12-22 修正）
+        $str = mb_scrub($str, 'UTF-8');
 
         // Step 1: 不可視制御文字・BOM を削除（常時）
         // ゼロ幅スペース等はコピペで混入しやすくセキュリティリスクにもなる

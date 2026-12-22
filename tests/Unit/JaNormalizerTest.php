@@ -612,6 +612,35 @@ class JaNormalizerTest extends TestCase
         $this->assertSame('山田 太郎 鈴木', JaNormalizer::squish($input));
     }
 
+    #[Test]
+    public function squish_不正なUTF8は空文字にせず置き換える(): void
+    {
+        $this->assertSame('?', JaNormalizer::squish("\xFF"));
+        $this->assertSame('a??b', JaNormalizer::squish("a\xC0\xAFb"));
+        $this->assertSame('? a', JaNormalizer::squish(" \xFF\u{3000}\u{3000}a "));
+    }
+
+    #[Test]
+    public function squish_不正なUTF8が混ざってもトラブル文字を削除する(): void
+    {
+        $this->assertSame('?a', JaNormalizer::squish("\xFF\u{200B}a"));
+        $this->assertSame('?a', JaNormalizer::squish("\xFF\u{FEFF}a"));
+    }
+
+    #[Test]
+    public function normalize_不正なUTF8が混ざってもトラブル文字を削除する(): void
+    {
+        $this->assertSame('?a', JaNormalizer::normalize("\xFF\u{200B}a"));
+        $this->assertSame('?ガ', JaNormalizer::normalize("\xFF\u{FEFF}ｶﾞ"));
+    }
+
+    #[Test]
+    public function sanitize_不正なUTF8が混ざってもトラブル文字を削除する(): void
+    {
+        $this->assertSame('? a', JaNormalizer::sanitize("\xFF\u{FEFF}\u{3000}a"));
+        $this->assertSame('? A', JaNormalizer::sanitize(" \xFF\u{200B}\u{3000}Ａ "));
+    }
+
     // =========================================================================
     // countWords
     // =========================================================================
