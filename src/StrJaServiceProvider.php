@@ -211,8 +211,12 @@ class StrJaServiceProvider extends ServiceProvider
             // 安全でない文字が含まれていないこと（含まれていたら失敗）
             // 不正な UTF-8 も失敗にする（2026-12-23）。hasTroubleChars は不正な UTF-8 そのものを
             // トラブル文字と見ないので、ここで別に判定する
-            'no_unsafe_chars' => fn($attr, $val) => mb_check_encoding((string) $val, 'UTF-8')
-                && !JaNormalizer::hasTroubleChars((string) $val),
+            'no_unsafe_chars' => function ($attr, $val): bool {
+                // 文字列にするのは1回だけ（2回するとその間に値が変わりうる）
+                $str = (string) $val;
+
+                return mb_check_encoding($str, 'UTF-8') && !JaNormalizer::hasTroubleChars($str);
+            },
             // フリガナ（空白許容、引数で文字種を絞り込み可能）
             // 引数なし: ひらがな・カタカナどちらでもOK
             // :hiragana  → ひらがなのみ

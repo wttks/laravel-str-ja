@@ -446,4 +446,18 @@ class CharTypeCheckerTest extends TestCase
         $this->assertFalse(CharTypeChecker::isFurigana('やまだたろう', 'katakana'));
         $this->assertFalse(CharTypeChecker::isFurigana('やまだタロウ', 'katakana'));
     }
+
+    #[Test]
+    public function has系_不正なUTF8が混ざっても含まれる文字を見逃さない(): void
+    {
+        $this->assertTrue(CharTypeChecker::hasHiragana("あ\xFF"));
+        $this->assertTrue(CharTypeChecker::hasKatakana("ア\xFF"));
+        $this->assertTrue(CharTypeChecker::hasKanji("漢\xFF"));
+        $this->assertTrue(CharTypeChecker::hasJapanese("\xFFあ"));
+        $this->assertFalse(CharTypeChecker::hasJapanese("A\xFF"));
+        // is 系は不正な UTF-8 を含めば false
+        $this->assertFalse(CharTypeChecker::isHiragana("あ\xFF"));
+        $this->assertFalse(CharTypeChecker::isKatakana("ア\xFF"));
+        $this->assertFalse(CharTypeChecker::isFurigana("あ\xFF"));
+    }
 }

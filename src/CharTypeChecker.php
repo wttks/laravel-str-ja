@@ -65,7 +65,9 @@ class CharTypeChecker
      */
     public static function hasHiragana(string $str): bool
     {
-        return (bool) preg_match('/\p{Hiragana}/u', $str);
+        // 不正な UTF-8 は ? に置き換えてから見る。そのままだと preg_match が失敗し、
+        // 含まれている文字を見逃していた（2026-12-23 修正）。is 系は置き換えても false のままなので通さない
+        return (bool) preg_match('/\p{Hiragana}/u', Utf8::scrub($str));
     }
 
     /**
@@ -76,7 +78,7 @@ class CharTypeChecker
     {
         // U+30A0-U+30FF: カタカナブロック（全角のみ）
         // \p{Katakana} は半角カタカナ（U+FF65-U+FF9F）も含んでしまうため使わない
-        return (bool) preg_match('/[\x{30A0}-\x{30FF}]/u', $str);
+        return (bool) preg_match('/[\x{30A0}-\x{30FF}]/u', Utf8::scrub($str));
     }
 
     /**
@@ -85,7 +87,7 @@ class CharTypeChecker
      */
     public static function hasKanji(string $str): bool
     {
-        return (bool) preg_match('/\p{Han}/u', $str);
+        return (bool) preg_match('/\p{Han}/u', Utf8::scrub($str));
     }
 
     /**
@@ -96,7 +98,7 @@ class CharTypeChecker
         // \p{Hiragana}: ひらがな
         // U+30A0-U+30FF: カタカナブロック（全角のみ）
         // \p{Han}: 漢字
-        return (bool) preg_match('/[\p{Hiragana}\x{30A0}-\x{30FF}\p{Han}]/u', $str);
+        return (bool) preg_match('/[\p{Hiragana}\x{30A0}-\x{30FF}\p{Han}]/u', Utf8::scrub($str));
     }
 
     /**

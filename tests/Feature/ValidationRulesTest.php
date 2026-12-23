@@ -245,6 +245,30 @@ class ValidationRulesTest extends TestCase
     }
 
     #[Test]
+    public function no_unsafe_chars_値を文字列にするのは1回だけ(): void
+    {
+        // 1回目は NUL を含み、2回目は含まない値。2回文字列にすると2回目だけを見て通してしまう
+        $value = new class {
+            private int $i = 0;
+
+            public function __toString(): string
+            {
+                return ++$this->i === 1 ? "A\x00" : 'A';
+            }
+        };
+        $this->assertTrue($this->fails('no_unsafe_chars', $value));
+    }
+
+    #[Test]
+    public function has系_不正なUTF8が混ざっても通過する(): void
+    {
+        $this->assertTrue($this->passes('has_hiragana', "あ\xFF"));
+        $this->assertTrue($this->passes('has_katakana', "ア\xFF"));
+        $this->assertTrue($this->passes('has_kanji', "漢\xFF"));
+        $this->assertTrue($this->passes('has_japanese', "あ\xFF"));
+    }
+
+    #[Test]
     public function word_count_不正なUTF8でも例外にならない(): void
     {
         $this->assertTrue($this->passes('word_count:3', "a \xFF b"));
