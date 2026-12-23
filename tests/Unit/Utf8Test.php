@@ -27,8 +27,12 @@ class Utf8Test extends TestCase
 
     protected function tearDown(): void
     {
+        // ini の値も起動時に戻す（範囲外の値を ini_set するテストがある）
+        ini_restore('mbstring.substitute_character');
         mb_substitute_character(0x3F);
-        mb_substitute_character($this->saved);
+        if (is_string($this->saved) || ($this->saved >= 0 && $this->saved <= 0x10FFFF && ($this->saved < 0xD800 || $this->saved > 0xDFFF))) {
+            mb_substitute_character($this->saved);
+        }
     }
 
     /**
@@ -122,9 +126,12 @@ class Utf8Test extends TestCase
      */
     public static function invalidIniProvider(): array
     {
+        // 範囲外の境界値（範囲内の境界 55295・57344・1114111 は下の数値のテストで見る）
         return [
-            'サロゲート'     => ['55296'],
-            '0x10FFFF 超え'  => ['1114112'],
+            'サロゲートの下端' => ['55296'],
+            'サロゲートの上端' => ['57343'],
+            '0x10FFFF 超え'    => ['1114112'],
+            '負の値'           => ['-1'],
         ];
     }
 
@@ -138,6 +145,34 @@ class Utf8Test extends TestCase
         $this->assertSame('82a0', bin2hex(SjisConverter::toSjis('あ')));
         $this->assertSame('a?b', JaNormalizer::normalize("a\xFFb"));
         $this->assertSame($before, mb_substitute_character());
+    }
+
+    #[Test]
+    #[DataProvider('invalidIniProvider')]
+    public function iniの値が範囲外でモードのときも内部の置き換え文字まで元に戻す(string $ini): void
+    {
+        foreach (['none', 'long', 'entity'] as $mode) {
+            ini_set('mbstring.substitute_character', $ini);
+            mb_substitute_character($mode);
+            $before = bin2hex(self::internalChar());
+            mb_substitute_character($mode);
+
+            $this->assertSame('82a0', bin2hex(SjisConverter::toSjis('あ')), $mode);
+            $this->assertSame('a?b', JaNormalizer::normalize("a\xFFb"), $mode);
+
+            $this->assertSame($mode, mb_substitute_character(), $mode);
+            $this->assertSame($before, bin2hex(self::internalChar()), $mode);
+        }
+    }
+
+    #[Test]
+    public function 範囲内の境界値は元に戻す(): void
+    {
+        foreach ([0xD7FF, 0xE000, 0x10FFFF] as $code) {
+            mb_substitute_character($code);
+            SjisConverter::toSjis('あ');
+            $this->assertSame($code, mb_substitute_character());
+        }
     }
 }
 

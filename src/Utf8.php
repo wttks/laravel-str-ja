@@ -84,21 +84,40 @@ final class Utf8
             return;
         }
 
-        ini_set('mbstring.substitute_character', (string) $code);
+        // ini_set が disable_functions で無効、または php_admin_value で固定されているときは戻せない。
+        // 例外にはせず ? のまま残す（パッケージの出力は正しい。戻せないのはその環境の制限）
+        if (function_exists('ini_set')) {
+            ini_set('mbstring.substitute_character', (string) $code);
+        }
     }
 
     /**
      * モード（'none' 等）のときに内部で持っている置き換え文字のコードを返す。
      * 'long' にすると mb_scrub はその文字を出すので、それを読む（PHP 8.2〜8.5 で確認）。
+     * 内部の文字が範囲外の値（サロゲート・0x10FFFF 超え）だと正しい文字として出てこない。範囲外の値は
+     * mb_substitute_character() では設定できず php.ini からしか入らないので、そのときは ini の値を使う。
      * 呼んだ後のモードは 'long' のままなので、呼び出し元が戻すこと。
      */
     private static function substituteCharInMode(): int
     {
         mb_substitute_character('long');
         $char = mb_scrub("\xFF", 'UTF-8');
-        // 読めないときは ? とみなす（mb_ord は空文字で ValueError を投げる）
-        $code = $char === '' ? false : mb_ord($char, 'UTF-8');
+        // mb_ord で読めたときだけ使う。mb_check_encoding では判定できない: PHP 8.3 以降は mbstring が作った文字列に
+        // 「正しい UTF-8」の印が付き、サロゲートのバイト列（ED A0 80）でも true を返す（mb_ord は false を返す）。
+        // mb_ord は空文字で ValueError を投げる
+        if ($char !== '') {
+            $code = mb_ord($char, 'UTF-8');
+            if (is_int($code)) {
+                return $code;
+            }
+        }
 
-        return is_int($code) ? $code : self::SUBSTITUTE;
+        $ini = ini_get('mbstring.substitute_character');
+        if (is_string($ini) && preg_match('/\A-?\d+\z/', $ini) === 1) {
+            return (int) $ini;
+        }
+
+        // どちらでも分からないときは ? とみなす
+        return self::SUBSTITUTE;
     }
 }

@@ -281,6 +281,16 @@ class ValidationRulesTest extends TestCase
     }
 
     #[Test]
+    public function no_unsafe_chars_エラーメッセージ(): void
+    {
+        // 登録したときのロケールの文言が出る（テストでは en）
+        $v = Validator::make(['name' => "A\x00"], ['name' => 'no_unsafe_chars'], [], ['name' => '名前']);
+        $this->assertTrue($v->fails());
+        $this->assertSame(trans('str-ja::validation.no_unsafe_chars', ['attribute' => '名前']), $v->errors()->first('name'));
+        $this->assertStringContainsString('名前', $v->errors()->first('name'));
+    }
+
+    #[Test]
     public function no_unsafe_chars_値を文字列にするのは1回だけ(): void
     {
         // 1回目は NUL を含み、2回目は含まない値。2回文字列にすると2回目だけを見て通してしまう
