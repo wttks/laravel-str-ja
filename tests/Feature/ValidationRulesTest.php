@@ -233,6 +233,25 @@ class ValidationRulesTest extends TestCase
         $this->assertTrue($this->fails('no_unsafe_chars', "日本語\u{200B}テスト")); // ゼロ幅スペース
     }
 
+    #[Test]
+    public function no_unsafe_chars_不正なUTF8は失敗(): void
+    {
+        // 不正なバイトだけでも失敗
+        $this->assertTrue($this->fails('no_unsafe_chars', "\xFF"));
+        $this->assertTrue($this->fails('no_unsafe_chars', "abc\xC0\xAF"));
+        // 不正なバイトを混ぜて制御文字の検査をすり抜けられない
+        $this->assertTrue($this->fails('no_unsafe_chars', "\xFFHel\x00lo"));
+        $this->assertTrue($this->fails('no_unsafe_chars', "\xFF\u{FEFF}Hello"));
+    }
+
+    #[Test]
+    public function word_count_不正なUTF8でも例外にならない(): void
+    {
+        $this->assertTrue($this->passes('word_count:3', "a \xFF b"));
+        $this->assertTrue($this->passes('min_word_count:1', "a\xFFb"));
+        $this->assertTrue($this->passes('max_word_count:1', "a\xFFb"));
+    }
+
     // =========================================================================
     // is_furigana
     // =========================================================================
