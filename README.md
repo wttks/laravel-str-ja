@@ -411,6 +411,21 @@ public function rules(): array
 エラーメッセージは `lang/ja/validation.php` / `lang/en/validation.php` に定義されています。
 カスタマイズする場合は `vendor:publish` でアプリに公開してください。
 
+### no_unsafe_chars の注意
+
+- 空の値にも走るルール（implicit）です。Laravel は trim して空になる値に通常のルールを走らせず、
+  PHP の trim は NUL・垂直タブも除くため、こうしないと `"\x00"` だけの入力が通ってしまいます。
+- **失敗すると、同じ項目の後ろに書いたルールは走りません**（Laravel の implicit ルールの動き。`bail` と同じ）。
+  エラーを全部出したいとき・`required` のメッセージを優先したいときは、**他のルールの後ろに書いてください**。
+
+  ```php
+  'name' => ['required', 'max:50', 'no_unsafe_chars'], // 推奨: required・max のエラーも出る
+  'name' => ['no_unsafe_chars', 'required', 'max:50'], // NUL を含むとこのルールのエラーだけになる
+  ```
+
+- 通常のフォーム送信では、Laravel の `TrimStrings` ミドルウェアが前後の NUL・垂直タブを先に除くため、
+  NUL だけの入力は null として届きます（このルールは通ります）。文字列の途中の NUL はそのまま届き、失敗になります。
+
 ## SJIS-win 正規化の動作
 
 `toSjis()` / `normalizeForSjis()` は変換前に以下の2ステップを自動適用します。
