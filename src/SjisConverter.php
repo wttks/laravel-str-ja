@@ -122,22 +122,24 @@ class SjisConverter
 
         // UTF-8文字列を1文字ずつ処理し、SJISバイト数が maxBytes に収まる範囲で切り捨てる
         // mb_str_split で Unicode スカラー値単位に分割（結合文字等は考慮しない）
-        $result = '';
-        $usedBytes = 0;
+        // 置き換え文字の切り替えは1文字ごとでなくループ全体で1回にする（遅くなるため）
+        return Utf8::withSubstitute(function () use ($str, $maxBytes): string {
+            $result = '';
+            $usedBytes = 0;
 
-        foreach (mb_str_split($str, 1, 'UTF-8') as $char) {
-            $sjisChar = Utf8::convertEncoding($char, 'SJIS-win', 'UTF-8');
-            $charBytes = strlen($sjisChar);
+            foreach (mb_str_split($str, 1, 'UTF-8') as $char) {
+                $charBytes = strlen(mb_convert_encoding($char, 'SJIS-win', 'UTF-8'));
 
-            if ($usedBytes + $charBytes > $maxBytes) {
-                break;
+                if ($usedBytes + $charBytes > $maxBytes) {
+                    break;
+                }
+
+                $result .= $char;
+                $usedBytes += $charBytes;
             }
 
-            $result .= $char;
-            $usedBytes += $charBytes;
-        }
-
-        return $result;
+            return $result;
+        });
     }
 
     // =========================================================================
@@ -156,7 +158,8 @@ class SjisConverter
             return '';
         }
 
-        $str = Normalizer::normalize($str, Normalizer::NFKC);
+        // normalize() と同じ条件で比べるため、不正な UTF-8 を先に置き換える
+        $str = Normalizer::normalize(Utf8::scrub($str), Normalizer::NFKC);
 
         $table = static::getTable();
 
@@ -174,7 +177,8 @@ class SjisConverter
             return '';
         }
 
-        $str = Normalizer::normalize($str, Normalizer::NFKC);
+        // normalize() と同じ条件で比べるため、不正な UTF-8 を先に置き換える
+        $str = Normalizer::normalize(Utf8::scrub($str), Normalizer::NFKC);
 
         $table = static::getTable();
         $pattern = '/[' . implode('', array_map('preg_quote', array_keys($table))) . ']/u';

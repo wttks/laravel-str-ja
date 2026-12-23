@@ -42,20 +42,45 @@ final class Utf8
     /**
      * 置き換え文字を ? にして $fn を実行し、呼び出し元の設定に戻す。
      *
-     * @param callable(): string $fn
+     * mb_substitute_character() は 'none' / 'long' / 'entity' のモードのとき、モード名しか返さないが、
+     * 内部では前に指定した文字（数値）も持っている。モード名だけ戻すとその文字が ? に変わってしまう
+     * （修正後レビュー 2026-12-23）ので、先に取り出して両方戻す。
+     *
+     * @template T
+     * @param callable(): T $fn
+     * @return T
      */
-    private static function withSubstitute(callable $fn): string
+    public static function withSubstitute(callable $fn): mixed
     {
         $saved = mb_substitute_character();
         if ($saved === self::SUBSTITUTE) {
             return $fn();
         }
 
+        $savedChar = is_int($saved) ? $saved : static::substituteCharInMode();
         mb_substitute_character(self::SUBSTITUTE);
         try {
             return $fn();
         } finally {
-            mb_substitute_character($saved);
+            mb_substitute_character($savedChar);
+            if (!is_int($saved)) {
+                mb_substitute_character($saved);
+            }
         }
+    }
+
+    /**
+     * モード（'none' 等）のときに内部で持っている置き換え文字のコードを返す。
+     * 'long' にすると mb_scrub はその文字を出すので、それを読む（PHP 8.2〜8.5 で確認）。
+     * 呼んだ後のモードは 'long' のままなので、呼び出し元が戻すこと。
+     */
+    private static function substituteCharInMode(): int
+    {
+        mb_substitute_character('long');
+        $char = mb_scrub("\xFF", 'UTF-8');
+        // 読めないときは ? とみなす（mb_ord は空文字で ValueError を投げる）
+        $code = $char === '' ? false : mb_ord($char, 'UTF-8');
+
+        return is_int($code) ? $code : self::SUBSTITUTE;
     }
 }

@@ -453,4 +453,11 @@ class SjisConverterTest extends TestCase
             mb_substitute_character($saved);
         }
     }
+
+    #[Test]
+    public function ベンチマーク用の実装も不正なUTF8を置き換える(): void
+    {
+        $this->assertSame('A?B', SjisConverter::normalizeWithStrReplace("A\xFFB"));
+        $this->assertSame('A?B', SjisConverter::normalizeWithPregReplace("A\xFFB"));
+    }
 }
