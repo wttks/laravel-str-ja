@@ -116,4 +116,28 @@ class Utf8Test extends TestCase
         $this->assertSame('entity', mb_substitute_character());
         $this->assertSame('〓', self::internalChar());
     }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function invalidIniProvider(): array
+    {
+        return [
+            'サロゲート'     => ['55296'],
+            '0x10FFFF 超え'  => ['1114112'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('invalidIniProvider')]
+    public function iniの値がmb_substitute_characterで設定できない値でも例外にせず元に戻す(string $ini): void
+    {
+        ini_set('mbstring.substitute_character', $ini);
+        $before = mb_substitute_character();
+
+        $this->assertSame('82a0', bin2hex(SjisConverter::toSjis('あ')));
+        $this->assertSame('a?b', JaNormalizer::normalize("a\xFFb"));
+        $this->assertSame($before, mb_substitute_character());
+    }
 }
+

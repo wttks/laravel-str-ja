@@ -62,11 +62,29 @@ final class Utf8
         try {
             return $fn();
         } finally {
-            mb_substitute_character($savedChar);
+            static::restoreChar($savedChar);
             if (!is_int($saved)) {
                 mb_substitute_character($saved);
             }
         }
+    }
+
+    /**
+     * 置き換え文字を $code に戻す。
+     * php.ini の mbstring.substitute_character は範囲外の値（サロゲート・0x10FFFF 超など）も受け付けるが、
+     * mb_substitute_character() はその値を ValueError で拒む（修正後レビュー 2026-12-23）。
+     * そのときは ini_set で元の値をそのまま戻す。
+     */
+    private static function restoreChar(int $code): void
+    {
+        $valid = $code >= 0 && $code <= 0x10FFFF && ($code < 0xD800 || $code > 0xDFFF);
+        if ($valid) {
+            mb_substitute_character($code);
+
+            return;
+        }
+
+        ini_set('mbstring.substitute_character', (string) $code);
     }
 
     /**
