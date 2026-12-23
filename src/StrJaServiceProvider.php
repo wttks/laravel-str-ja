@@ -208,15 +208,6 @@ class StrJaServiceProvider extends ServiceProvider
             'is_utf8'         => fn($attr, $val) => EncodingDetector::isUtf8((string) $val),
             'is_sjis'         => fn($attr, $val) => EncodingDetector::isSjis((string) $val),
             'is_euc'          => fn($attr, $val) => EncodingDetector::isEuc((string) $val),
-            // 安全でない文字が含まれていないこと（含まれていたら失敗）
-            // 不正な UTF-8 も失敗にする（2026-12-23）。hasTroubleChars は不正な UTF-8 そのものを
-            // トラブル文字と見ないので、ここで別に判定する
-            'no_unsafe_chars' => function ($attr, $val): bool {
-                // 文字列にするのは1回だけ（2回するとその間に値が変わりうる）
-                $str = (string) $val;
-
-                return mb_check_encoding($str, 'UTF-8') && !JaNormalizer::hasTroubleChars($str);
-            },
             // フリガナ（空白許容、引数で文字種を絞り込み可能）
             // 引数なし: ひらがな・カタカナどちらでもOK
             // :hiragana  → ひらがなのみ
@@ -238,9 +229,40 @@ class StrJaServiceProvider extends ServiceProvider
             Validator::extend($name, $callback, (string) trans("str-ja::validation.{$name}"));
         }
 
+        // 安全でない文字が含まれていないこと（含まれていたら失敗）
+        // 空の値にも走るルール（implicit）として登録する。Laravel は trim して空になる値には
+        // 通常のルールを走らせず、PHP の trim は NUL・垂直タブも除くので、"\x00" だけの入力が通っていた（2026-12-23）
+        Validator::extendImplicit(
+            'no_unsafe_chars',
+            fn($attr, $val) => static::isSafeValue($val),
+            (string) trans('str-ja::validation.no_unsafe_chars')
+        );
+
         // エラーメッセージのプレースホルダー置換
         Validator::replacer('word_count', fn($msg, $attr, $rule, $params) => str_replace(':count', $params[0] ?? '', $msg));
         Validator::replacer('min_word_count', fn($msg, $attr, $rule, $params) => str_replace(':min', $params[0] ?? '', $msg));
         Validator::replacer('max_word_count', fn($msg, $attr, $rule, $params) => str_replace(':max', $params[0] ?? '', $msg));
+    }
+
+    /**
+     * no_unsafe_chars の判定。
+     *   - null（キーが無い・nullable の空）は通す。必須かどうかは required で見る
+     *   - 文字列にできない値（配列・__toString の無いオブジェクト）は失敗（例外にしない）
+     *   - 不正な UTF-8 も失敗（2026-12-23）。hasTroubleChars は不正な UTF-8 そのものを
+     *     トラブル文字と見ないので、ここで別に判定する
+     */
+    private static function isSafeValue(mixed $val): bool
+    {
+        if ($val === null) {
+            return true;
+        }
+        if (!is_scalar($val) && !$val instanceof \Stringable) {
+            return false;
+        }
+
+        // 文字列にするのは1回だけ（2回するとその間に値が変わりうる）
+        $str = (string) $val;
+
+        return mb_check_encoding($str, 'UTF-8') && !JaNormalizer::hasTroubleChars($str);
     }
 }

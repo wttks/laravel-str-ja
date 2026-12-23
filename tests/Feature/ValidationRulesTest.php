@@ -245,6 +245,42 @@ class ValidationRulesTest extends TestCase
     }
 
     #[Test]
+    public function no_unsafe_chars_trimで空になる制御文字だけの入力も失敗(): void
+    {
+        // Laravel は trim して空になる値に通常のルールを走らせない。PHP の trim は NUL・垂直タブも除く
+        $this->assertTrue($this->fails('no_unsafe_chars', "\x00"));
+        $this->assertTrue($this->fails('no_unsafe_chars', "\x0B"));
+        $this->assertTrue($this->fails('no_unsafe_chars', " \x00 "));
+        $this->assertTrue($this->fails('nullable|no_unsafe_chars', "\x00"));
+        // タブ・改行・空白だけはトラブル文字ではない
+        $this->assertTrue($this->passes('no_unsafe_chars', " \t\r\n"));
+    }
+
+    #[Test]
+    public function no_unsafe_chars_空の値とキーが無いときは通す(): void
+    {
+        $this->assertTrue($this->passes('no_unsafe_chars', null));
+        $this->assertTrue($this->passes('nullable|no_unsafe_chars', null));
+        $this->assertTrue($this->passes('no_unsafe_chars', ''));
+        $this->assertTrue(Validator::make([], ['field' => 'no_unsafe_chars'])->passes());
+        // 必須かどうかは required で見る
+        $this->assertTrue($this->fails('required|no_unsafe_chars', ''));
+        // 数値・真偽値は文字列にして見る
+        $this->assertTrue($this->passes('no_unsafe_chars', 123));
+        $this->assertTrue($this->passes('no_unsafe_chars', false));
+    }
+
+    #[Test]
+    public function no_unsafe_chars_文字列にできない値は例外にせず失敗(): void
+    {
+        $this->assertTrue($this->fails('no_unsafe_chars', ['a']));
+        $this->assertTrue($this->fails('no_unsafe_chars', []));
+        $this->assertTrue($this->fails('no_unsafe_chars', new \stdClass()));        // __toString があるオブジェクトは文字列にして見る
+        $this->assertTrue($this->passes('no_unsafe_chars', new \Illuminate\Support\Stringable('安全')));
+        $this->assertTrue($this->fails('no_unsafe_chars', new \Illuminate\Support\Stringable("A\x00")));
+    }
+
+    #[Test]
     public function no_unsafe_chars_値を文字列にするのは1回だけ(): void
     {
         // 1回目は NUL を含み、2回目は含まない値。2回文字列にすると2回目だけを見て通してしまう

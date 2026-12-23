@@ -388,7 +388,7 @@ Str::strWidth('日本Hello'); // → 9
 | `is_utf8` | UTF-8エンコーディングである |
 | `is_sjis` | SJIS-winエンコーディングである |
 | `is_euc` | eucJP-winエンコーディングである |
-| `no_unsafe_chars` | トラブル文字を含まない。不正な UTF-8 も失敗にする |
+| `no_unsafe_chars` | トラブル文字を含まない。不正な UTF-8・文字列にできない値（配列など）も失敗にする。空の値にも走るので、NUL だけの入力も失敗にする（null と空文字は通す。必須かどうかは `required` で見る） |
 | `is_furigana` | フリガナとして有効（空白許容） |
 | `is_furigana:hiragana` | ひらがなのフリガナ（空白許容） |
 | `is_furigana:katakana` | カタカナのフリガナ（空白許容） |
