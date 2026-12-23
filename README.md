@@ -388,7 +388,7 @@ Str::strWidth('日本Hello'); // → 9
 | `is_utf8` | UTF-8エンコーディングである |
 | `is_sjis` | SJIS-winエンコーディングである |
 | `is_euc` | eucJP-winエンコーディングである |
-| `no_unsafe_chars` | トラブル文字を含まない |
+| `no_unsafe_chars` | トラブル文字を含まない。不正な UTF-8 も失敗にする |
 | `is_furigana` | フリガナとして有効（空白許容） |
 | `is_furigana:hiragana` | ひらがなのフリガナ（空白許容） |
 | `is_furigana:katakana` | カタカナのフリガナ（空白許容） |
@@ -450,6 +450,25 @@ SjisConverter::fromSjis(SjisConverter::toSjis('日本語テスト')) === '日本
 // 異体字あり → 正規化後の文字で戻る
 SjisConverter::fromSjis(SjisConverter::toSjis('髙橋')) === '高橋'; // true（'髙橋'ではない）
 ```
+
+## 不正な UTF-8 の扱い
+
+UTF-8 として正しくないバイト（壊れたファイル・途中で切れた文字など）が混ざっていても、
+空文字にしたり、トラブル文字を残したりしません。不正なバイトは `?` に置き換えてから処理します。
+
+```php
+Str::normalizeJa("A\xFF\u{200B}B");   // → 'A?B'
+Str::squishJa(" \xFF ");              // → '?'
+Str::hasTroubleChars("A\xFF\x00B");   // → true（NUL を見逃さない）
+Str::toSjis("A\xFFB");                // → 'A?B'（SJIS-win）
+```
+
+- 対象: `normalizeJa` / `sanitizeJa` / `squishJa` / `hasTroubleChars` / `removeTroubleChars` /
+  `splitWords` / `toSjis` / `normalizeForSjis` / `sjisBytes` / `truncateSjis` / `toEuc` / `normalizeForEuc`
+- 不正な UTF-8 そのものはトラブル文字として扱いません（`hasTroubleChars("\xFF")` は false）。
+  入力として弾きたいときは `no_unsafe_chars` ルールを使います（不正な UTF-8 も失敗にします）
+- 置き換え文字は `mb_substitute_character()`（php.ini の `mbstring.substitute_character`）の設定によらず、
+  常に `?` です。SJIS-win・eucJP-win に変換できない文字の置き換えも同じです。呼び出し元の設定は変えません
 
 ## パフォーマンス
 
