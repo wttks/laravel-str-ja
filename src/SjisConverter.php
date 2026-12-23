@@ -38,7 +38,8 @@ class SjisConverter
 
         $normalized = static::normalize($str);
 
-        return mb_convert_encoding($normalized, 'SJIS-win', 'UTF-8');
+        // 変換できない文字は ? にする（mb_substitute_character の設定によらない）
+        return Utf8::convertEncoding($normalized, 'SJIS-win', 'UTF-8');
     }
 
     /**
@@ -62,6 +63,10 @@ class SjisConverter
         if ($str === '') {
             return '';
         }
+
+        // 不正な UTF-8 を先に ? に置き換える。そのままだと Normalizer::normalize が false を返し、
+        // 正しい部分まで含めて空文字になっていた（2026-12-23 修正）
+        $str = Utf8::scrub($str);
 
         // Step 1: Unicode NFKC 正規化（互換等価を展開）
         // 例: ㈱ → (株)、① → 1、㎝ → cm
@@ -88,7 +93,8 @@ class SjisConverter
             $str = static::normalize($str);
         }
 
-        return strlen(mb_convert_encoding($str, 'SJIS-win', 'UTF-8'));
+        // 不正な UTF-8 も変換できない文字も ? （1バイト）として数える
+        return strlen(Utf8::convertEncoding($str, 'SJIS-win', 'UTF-8'));
     }
 
     /**
@@ -104,12 +110,12 @@ class SjisConverter
             return '';
         }
 
-        if ($normalize) {
-            $str = static::normalize($str);
-        }
+        // 不正な UTF-8 は ? に置き換える。そのままだと、バイト数以内のとき不正なバイトを含む
+        // 入力をそのまま返していた（2026-12-23 修正）
+        $str = $normalize ? static::normalize($str) : Utf8::scrub($str);
 
         // 既にバイト数以内なら変換不要
-        $sjis = mb_convert_encoding($str, 'SJIS-win', 'UTF-8');
+        $sjis = Utf8::convertEncoding($str, 'SJIS-win', 'UTF-8');
         if (strlen($sjis) <= $maxBytes) {
             return $str;
         }
@@ -120,7 +126,7 @@ class SjisConverter
         $usedBytes = 0;
 
         foreach (mb_str_split($str, 1, 'UTF-8') as $char) {
-            $sjisChar = mb_convert_encoding($char, 'SJIS-win', 'UTF-8');
+            $sjisChar = Utf8::convertEncoding($char, 'SJIS-win', 'UTF-8');
             $charBytes = strlen($sjisChar);
 
             if ($usedBytes + $charBytes > $maxBytes) {

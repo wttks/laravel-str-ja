@@ -41,7 +41,8 @@ class EucConverter
 
         $normalized = static::normalize($str);
 
-        return mb_convert_encoding($normalized, 'eucJP-win', 'UTF-8');
+        // 変換できない文字は ? にする（mb_substitute_character の設定によらない）
+        return Utf8::convertEncoding($normalized, 'eucJP-win', 'UTF-8');
     }
 
     /**
@@ -65,6 +66,10 @@ class EucConverter
         if ($str === '') {
             return '';
         }
+
+        // 不正な UTF-8 を先に ? に置き換える。そのままだと Normalizer::normalize が false を返し、
+        // 正しい部分まで含めて空文字になっていた（2026-12-23 修正）
+        $str = Utf8::scrub($str);
 
         // Step 1: Unicode NFKC 正規化（互換等価を展開）
         // 例: ㈱ → (株)、① → 1、㎝ → cm

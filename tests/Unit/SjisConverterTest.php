@@ -413,4 +413,44 @@ class SjisConverterTest extends TestCase
             'ASCII' => ['Hello World'],
         ];
     }
+
+    // =========================================================================
+    // 不正な UTF-8・置き換え文字（2026-12-23）
+    // =========================================================================
+
+    #[Test]
+    public function 不正なUTF8は空文字にせず置き換える(): void
+    {
+        $this->assertSame('A?B', SjisConverter::normalize("A\xFFB"));
+        $this->assertSame('A?B', SjisConverter::toSjis("A\xFFB"));
+        $this->assertSame(3, SjisConverter::byteLength("A\xFFB"));
+        $this->assertSame(3, SjisConverter::byteLength("A\xFFB", true));
+    }
+
+    #[Test]
+    public function truncateByBytes_不正なUTF8を含む入力をそのまま返さない(): void
+    {
+        // バイト数以内のとき
+        $this->assertSame('A?B', SjisConverter::truncateByBytes("A\xFFB", 8));
+        // 切り詰めるとき
+        $this->assertSame('A?', SjisConverter::truncateByBytes("A\xFFBC", 2));
+        $this->assertSame('A?B', SjisConverter::truncateByBytes("A\xFFB", 8, true));
+    }
+
+    #[Test]
+    public function 置き換え文字はmb_substitute_characterの設定によらず常にはてな(): void
+    {
+        $saved = mb_substitute_character();
+        mb_substitute_character('none');
+        try {
+            // SJIS-win にない文字（©）と不正なバイト
+            $this->assertSame("A?B", SjisConverter::toSjis("A\u{00A9}B"));
+            $this->assertSame("A?B", SjisConverter::toSjis("A\xFFB"));
+            $this->assertSame(3, SjisConverter::byteLength("A\u{00A9}B"));
+            $this->assertSame("A\u{00A9}", SjisConverter::truncateByBytes("A\u{00A9}B", 2));
+            $this->assertSame('none', mb_substitute_character());
+        } finally {
+            mb_substitute_character($saved);
+        }
+    }
 }

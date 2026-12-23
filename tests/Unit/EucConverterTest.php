@@ -258,4 +258,29 @@ class EucConverterTest extends TestCase
         $expected = '高橋(株)の崎山支店';
         $this->assertSame($expected, EucConverter::normalize($input));
     }
+
+    // =========================================================================
+    // 不正な UTF-8・置き換え文字（2026-12-23）
+    // =========================================================================
+
+    #[Test]
+    public function 不正なUTF8は空文字にせず置き換える(): void
+    {
+        $this->assertSame('A?B', EucConverter::normalize("A\xFFB"));
+        $this->assertSame('A?B', EucConverter::toEuc("A\xFFB"));
+    }
+
+    #[Test]
+    public function 置き換え文字はmb_substitute_characterの設定によらず常にはてな(): void
+    {
+        $saved = mb_substitute_character();
+        mb_substitute_character('none');
+        try {
+            // eucJP-win にない文字（絵文字）と不正なバイト
+            $this->assertSame('A??B', EucConverter::toEuc("A\xFF\u{1F600}B"));
+            $this->assertSame('none', mb_substitute_character());
+        } finally {
+            mb_substitute_character($saved);
+        }
+    }
 }
