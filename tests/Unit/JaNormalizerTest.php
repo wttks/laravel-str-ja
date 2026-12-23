@@ -641,6 +641,68 @@ class JaNormalizerTest extends TestCase
         $this->assertSame('? A', JaNormalizer::sanitize(" \xFF\u{200B}\u{3000}Ａ "));
     }
 
+    #[Test]
+    public function hasTroubleChars_不正なUTF8が混ざってもトラブル文字を見逃さない(): void
+    {
+        $this->assertTrue(JaNormalizer::hasTroubleChars("A\xFF\x00B"));
+        $this->assertTrue(JaNormalizer::hasTroubleChars("\xFF\u{FEFF}a"));
+        $this->assertTrue(JaNormalizer::hasTroubleChars("\xFF\u{202E}abc"));
+        // 不正な UTF-8 そのものはトラブル文字ではない（go-str-ja と同じ）
+        $this->assertFalse(JaNormalizer::hasTroubleChars("\xFF"));
+        $this->assertFalse(JaNormalizer::hasTroubleChars("a\xC0\xAFb"));
+    }
+
+    #[Test]
+    public function removeTroubleChars_不正なUTF8は置き換えてトラブル文字を削除する(): void
+    {
+        $this->assertSame('A?B', JaNormalizer::removeTroubleChars("A\xFF\x00B"));
+        $this->assertSame('?a', JaNormalizer::removeTroubleChars("\xFF\u{FEFF}a"));
+        $this->assertSame('?', JaNormalizer::removeTroubleChars("\xFF"));
+    }
+
+    #[Test]
+    public function splitByWhitespace_不正なUTF8は置き換えて分割する(): void
+    {
+        $this->assertSame(['a', '?', 'b'], JaNormalizer::splitByWhitespace("a \xFF b"));
+        $this->assertSame(['A?B'], JaNormalizer::splitByWhitespace("A\xFFB"));
+        $this->assertSame(4, JaNormalizer::countWords("a \xFF\u{3000}b c"));
+    }
+
+    /**
+     * @return array<string, array{int|string}>
+     */
+    public static function substituteCharacterProvider(): array
+    {
+        return [
+            'none'   => ['none'],
+            'long'   => ['long'],
+            'entity' => ['entity'],
+            '〓'     => [0x3013],
+            'U+FFFD' => [0xFFFD],
+            '空白'   => [0x20],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('substituteCharacterProvider')]
+    public function 置き換え文字はmb_substitute_characterの設定によらず常にはてな(int|string $setting): void
+    {
+        $saved = mb_substitute_character();
+        mb_substitute_character($setting);
+        try {
+            // none だと不正なバイトが消えて ｶ と ﾞ がくっつき「ガ」になっていた
+            $this->assertSame('カ? ゙', JaNormalizer::normalize("ｶ\xFFﾞ"));
+            $this->assertSame('a?b', JaNormalizer::sanitize("a\xFFb"));
+            $this->assertSame('?', JaNormalizer::squish(" \xFF "));
+            $this->assertSame('A?B', JaNormalizer::removeTroubleChars("A\xFF\x00B"));
+            $this->assertSame(['?'], JaNormalizer::splitByWhitespace("\xFF"));
+            // 呼び出し元の設定は元に戻す
+            $this->assertSame($setting, mb_substitute_character());
+        } finally {
+            mb_substitute_character($saved);
+        }
+    }
+
     // =========================================================================
     // countWords
     // =========================================================================

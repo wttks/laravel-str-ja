@@ -64,13 +64,17 @@ class JaNormalizer
             return false;
         }
 
-        return (bool) preg_match(self::TROUBLE_CHARS_PATTERN, $str);
+        // 不正な UTF-8 は ? に置き換えてから見る。そのままだと preg_match が失敗して false になり、
+        // 不正なバイトを1つ混ぜるだけで制御文字・BOM を見逃していた（2026-12-23 修正）。
+        // 不正な UTF-8 そのものはトラブル文字として扱わない（go-str-ja の HasTroubleChars と同じ）
+        return (bool) preg_match(self::TROUBLE_CHARS_PATTERN, Utf8::scrub($str));
     }
 
     /**
      * トラブルの原因となる文字（ASCII制御文字・Unicode不可視文字・BOM等）を削除して返す。
      * 対象文字の詳細は TROUBLE_CHARS_PATTERN のコメントを参照。
      * タブ（U+0009）・LF（U+000A）・CR（U+000D）は通常テキストで使用されるため対象外。
+     * 不正な UTF-8 のバイトは ? に置き換える。
      */
     public static function removeTroubleChars(string $str): string
     {
@@ -78,7 +82,9 @@ class JaNormalizer
             return '';
         }
 
-        return preg_replace(self::TROUBLE_CHARS_PATTERN, '', $str) ?? $str;
+        // 不正な UTF-8 を先に ? に置き換える。そのままだと preg_replace が失敗し、
+        // 入力をそのまま返していた（2026-12-23 修正）
+        return (string) preg_replace(self::TROUBLE_CHARS_PATTERN, '', Utf8::scrub($str));
     }
 
     /**
@@ -130,7 +136,7 @@ class JaNormalizer
 
         // 不正な UTF-8 を先に ? に置き換える。置き換えないと /u の preg_replace が失敗し、
         // トラブル文字が残る・結果が空文字になる（2026-12-22 修正）
-        $str = mb_scrub($str, 'UTF-8');
+        $str = Utf8::scrub($str);
 
         // Step 1: トラブル文字を削除
         $str = static::removeTroubleChars($str);
@@ -166,6 +172,7 @@ class JaNormalizer
      *
      * 連続した空白は1つの区切りとして扱い、空要素は除去する。
      * 空文字列を渡すと空配列を返す。
+     * 不正な UTF-8 のバイトは ? に置き換えてから分割する。
      *
      * @return string[]
      */
@@ -175,7 +182,9 @@ class JaNormalizer
             return [];
         }
 
-        $parts = preg_split('/[\p{Z}\s\x{200B}]+/u', $str);
+        // 不正な UTF-8 を先に ? に置き換える。そのままだと preg_split が false を返し、
+        // array_filter が TypeError になっていた（2026-12-23 修正）
+        $parts = preg_split('/[\p{Z}\s\x{200B}]+/u', Utf8::scrub($str));
 
         // 文字列が空白で始まる・終わる場合に生じる空文字列を除去
         return array_values(array_filter($parts, fn(string $s): bool => $s !== ''));
@@ -196,7 +205,7 @@ class JaNormalizer
 
         // 不正な UTF-8 を先に ? に置き換える。置き換えないと /u の preg_replace が失敗し、
         // 制御文字・BOM が消えずに残る（2026-12-22 修正）
-        $str = mb_scrub($str, 'UTF-8');
+        $str = Utf8::scrub($str);
 
         // Step 1: 不可視制御文字・BOM を削除（常時）
         // ゼロ幅スペース等はコピペで混入しやすくセキュリティリスクにもなる
