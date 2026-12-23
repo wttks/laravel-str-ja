@@ -464,7 +464,9 @@ Str::toSjis("A\xFFB");                // → 'A?B'（SJIS-win）
 ```
 
 - 対象: `normalizeJa` / `sanitizeJa` / `squishJa` / `hasTroubleChars` / `removeTroubleChars` /
-  `splitWords` / `toSjis` / `normalizeForSjis` / `sjisBytes` / `truncateSjis` / `toEuc` / `normalizeForEuc`
+  `splitWords` / `toSjis` / `normalizeForSjis` / `sjisBytes` / `truncateSjis` / `toEuc` / `normalizeForEuc` /
+  `hasHiragana` / `hasKatakana` / `hasKanji` / `hasJapanese`（`has_*` ルールも）
+- `isHiragana` / `isKatakana` / `isFurigana` は、不正な UTF-8 を含むと false です
 - 不正な UTF-8 そのものはトラブル文字として扱いません（`hasTroubleChars("\xFF")` は false）。
   入力として弾きたいときは `no_unsafe_chars` ルールを使います（不正な UTF-8 も失敗にします）
 - 置き換え文字は `mb_substitute_character()`（php.ini の `mbstring.substitute_character`）の設定によらず、
